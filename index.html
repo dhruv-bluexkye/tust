@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>PlaySuper Store Integration</title>
+    <style>
+        #playsuper-store {
+            width: 100%;
+            height: 600px;
+            border: none;
+            border-radius: 8px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>PlaySuper Store Integration</h1>
+        <button onclick="openStore()">Open Rewards Store</button>
+        <div id="store-container"></div>
+    </div>
+
+    <script>
+        const API_KEY = '4b0738719d021425289b1c1c496536c6edfd19771e4761dabdf4cb09dfab8cd1';
+        const PLAYER_UUID = '35d5ca9e-9431-4229-8200-0ef7db3355b7';
+        let playerToken = null;
+
+        // Function to create player and get token
+        async function authenticatePlayer() {
+            try {
+                // Create player if doesn't exist
+                await fetch('https://dev.playsuper.club/player/create-with-uuid', {
+                    method: 'POST',
+                    headers: {
+                        'accept': 'application/json',
+                        'x-api-key': API_KEY,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ uuid: PLAYER_UUID })
+                });
+
+                // Get player token
+                const loginResponse = await fetch('https://dev.playsuper.club/player/login/federatedByStudio', {
+                    method: 'POST',
+                    headers: {
+                        'accept': '*/*',
+                        'x-api-key': API_KEY,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ uuid: PLAYER_UUID })
+                });
+
+                const loginData = await loginResponse.json();
+                playerToken = loginData.access_token;
+                return playerToken;
+            } catch (error) {
+                console.error('Authentication error:', error);
+                throw error;
+            }
+        }
+
+        // Function to create and embed store
+        async function openStore() {
+            try {
+                if (!playerToken) {
+                    await authenticatePlayer();
+                }
+
+                const container = document.getElementById('store-container');
+                container.innerHTML = ''; // Clear existing content
+
+                const iframe = document.createElement('iframe');
+                iframe.id = 'playsuper-store';
+                
+                const storeUrl = new URL('https://dev-store.playsuper.club');
+                storeUrl.searchParams.set('apiKey', API_KEY);
+                iframe.src = storeUrl.toString();
+
+                iframe.setAttribute('sandbox', 'allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation');
+                iframe.setAttribute('allow', 'cross-origin-isolated');
+
+                // Message listener
+                window.addEventListener('message', (event) => {
+                    try {
+                        const response = event.data;
+                        
+                        if (response.type === 'STORE_READY') {
+                            sendAuthToken(iframe);
+                        }
+                    } catch (error) {
+                        console.error('Error processing store message:', error);
+                    }
+                });
+
+                container.appendChild(iframe);
+            } catch (error) {
+                console.error('Error opening store:', error);
+            }
+        }
+
+        // Function to send auth token
+        function sendAuthToken(iframe) {
+            const authMessage = {
+                type: 'SET_AUTH_TOKEN',
+                value: playerToken
+            };
+
+            iframe.contentWindow.postMessage(authMessage, '*');
+        }
+
+        // Optional: Add coins for testing
+        async function addTestCoins(coinId, amount) {
+            try {
+                await fetch(`https://dev.playsuper.club/coins/${coinId}/distribute`, {
+                    method: 'POST',
+                    headers: {
+                        'accept': '*/*',
+                        'x-game-uuid': PLAYER_UUID,
+                        'x-api-key': API_KEY,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ amount })
+                });
+                console.log(`Added ${amount} coins`);
+            } catch (error) {
+                console.error('Error distributing coins:', error);
+            }
+        }
+    </script>
+</body>
+</html>
